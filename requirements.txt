@@ -1,0 +1,5 @@
+# No external packages are required to run the monitor or web dashboard.
+# Python 3.9+ standard library (sqlite3, http.server, threading, csv) is used.
+
+# Optional: uncomment on Raspberry Pi OS if using GPIO alert pins
+# RPi.GPIO>=0.7.1
