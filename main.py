@@ -5,10 +5,19 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+from pathlib import Path
 
-from database import DEFAULT_DB_NAME, init_database
-from monitor import TemperatureMonitor
-from server import create_server
+# Allow running directly via `python main.py` without installing the package
+SRC_DIR = str(Path(__file__).resolve().parent / "src")
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
+
+from temp_monitor import (  # noqa: E402
+    DEFAULT_DB_NAME,
+    TemperatureMonitor,
+    create_server,
+    init_database,
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

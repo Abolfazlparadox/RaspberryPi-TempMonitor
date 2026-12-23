@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-from database import (
+from .database import (
     clear_logs,
     get_all_logs_for_export,
     get_chart_series,
@@ -20,9 +20,9 @@ from database import (
     get_logs,
     get_stats,
 )
-from monitor import TemperatureMonitor
+from .monitor import TemperatureMonitor
 
-WEB_DIR = (Path(__file__).resolve().parent / "web").resolve()
+WEB_DIR = (Path(__file__).resolve().parents[2] / "web").resolve()
 MAX_REQUEST_BODY_BYTES = 16 * 1024  # 16 KB
 
 

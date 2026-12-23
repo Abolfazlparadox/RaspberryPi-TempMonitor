@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Any
 
-from database import (
+from .database import (
     DEFAULT_DB_NAME,
     get_latest_reading,
     load_settings,
