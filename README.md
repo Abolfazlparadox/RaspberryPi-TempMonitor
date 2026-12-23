@@ -1,28 +1,40 @@
-# IoT Smart Temperature Monitoring System 🌡️
+# RaspberryPi TempMonitor 🌡️
 
-A cross-platform Python application that monitors Raspberry Pi (or simulated) temperatures, persists readings locally with SQLite, and serves a real-time, offline-ready web dashboard — with **zero external runtime dependencies**.
+A cross-platform IoT temperature monitoring system built with Python, SQLite, and a zero-dependency web dashboard. Automatically reads CPU temperature on a Raspberry Pi or falls back to smooth hardware simulation on Windows, macOS, and Linux.
+
+![Pi TempMonitor Dashboard](docs/screenshots/dashboard.png)
 
 ## Features
 
-- **Cross-Platform Sensor Detection:** Automatically reads real CPU temperature from `/sys/class/thermal/thermal_zone0/temp` on Raspberry Pi, or falls back to smooth random-walk simulation on Windows/macOS/Linux.
-- **Live Web Dashboard:** Clean, responsive dark/light telemetry UI (`web/`) served directly by Python's built-in `ThreadingHTTPServer` — no Node.js build step or CDN required.
-- **Interactive Trend Chart:** High-DPI canvas chart with selectable sample windows (`20`, `60`, `120`, `240`), dashed alert threshold line, highlighted alert points, and hover tooltip.
-- **Runtime Controls:** Adjust the alert threshold, change the sampling interval, pause/resume monitoring, export logs to CSV, or clear logs from the browser. Settings persist in SQLite.
-- **Reliable SQLite Storage:** WAL mode, indexed status filtering, parameterized queries, pagination, and graceful shutdown with optional `RPi.GPIO` cleanup.
+- **Cross-Platform Sensor Detection:** Reads real CPU temperature from `/sys/class/thermal/thermal_zone0/temp` on Raspberry Pi (with optional `RPi.GPIO` cleanup), or simulates realistic drift on non-Pi systems.
+- **Offline-Ready Web Dashboard:** Clean, responsive dark/light telemetry UI (`web/`) served directly by Python's built-in `ThreadingHTTPServer` — no Node.js build step or external CDN required.
+- **Interactive Trend Chart:** High-DPI HTML5 Canvas chart with selectable windows (`20`, `60`, `120`, `240`), alert threshold line, highlighted alert markers, and hover tooltips.
+- **Live Controls & Persistence:** Adjust the alert threshold, change sampling intervals, pause/resume monitoring, filter/paginate logs, export CSV, or clear logs right from the browser. Settings persist in SQLite.
+- **Zero External Dependencies:** Runs purely on the Python 3.9+ standard library (`sqlite3`, `http.server`, `threading`, `csv`).
 
 ## Project Structure
 
 ```text
 RaspberryPi-TempMonitor/
-├── main.py           # CLI entry point (web + monitor or console-only)
-├── monitor.py        # Background temperature sampler & Pi detection
-├── database.py       # SQLite storage layer (WAL mode, logs, settings)
-├── server.py         # Threaded HTTP server & JSON REST API
+├── main.py                     # CLI entry point (dashboard + monitor)
+├── src/
+│   └── temp_monitor/
+│       ├── __init__.py         # Package exports
+│       ├── database.py         # SQLite storage layer (WAL mode, logs, settings)
+│       ├── monitor.py          # Background sampler & Raspberry Pi detection
+│       └── server.py           # Threaded HTTP server & REST API
 ├── web/
-│   ├── index.html    # Dashboard layout
-│   ├── styles.css    # Dark/light telemetry design system
-│   └── app.js        # Live polling, canvas chart, controls & pagination
-├── requirements.txt  # Zero required deps (optional Raspberry Pi packages)
+│   ├── index.html              # Dashboard layout
+│   ├── styles.css              # Dark/light telemetry design system
+│   └── app.js                  # Live polling, Canvas chart & controls
+├── docs/
+│   ├── ARCHITECTURE.md         # System design & concurrency notes
+│   ├── API.md                  # REST API reference
+│   └── screenshots/
+│       └── dashboard.png       # Dashboard preview screenshot
+├── tests/
+│   └── test_api.py             # End-to-end API & storage unit tests
+├── requirements.txt            # Zero required deps (optional RPi.GPIO note)
 └── README.md
 ```
 
@@ -47,9 +59,9 @@ RaspberryPi-TempMonitor/
    ```bash
    python main.py
    ```
-   Open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
+   Open **http://127.0.0.1:8000** in your browser.
 
-   To access the dashboard from another device on your Raspberry Pi's local network:
+   To expose the dashboard on your Raspberry Pi's local network:
    ```bash
    python main.py --host 0.0.0.0 --port 8000
    ```
@@ -63,21 +75,20 @@ RaspberryPi-TempMonitor/
 | `--db` | `system_logs.db` | Path to the SQLite database file |
 | `--threshold` | `35.0` | Initial alert temperature threshold (°C) |
 | `--interval` | `2.0` | Initial sampling interval (seconds) |
-| `--no-web` | `false` | Run in console-only mode without starting HTTP server |
+| `--no-web` | `false` | Console-only monitoring without starting HTTP server |
 | `--web-only` | `false` | Serve dashboard without starting background sampling |
 
-## REST API Endpoints
+## Running Tests
 
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/api/health` | Simple server health check |
-| `GET` | `/api/status` | Runtime config, source name, latest reading, and aggregate stats |
-| `GET` | `/api/logs?limit=25&offset=0&status=ALL` | Paginated readings filtered by `ALL`, `NORMAL`, or `ALERT` |
-| `GET` | `/api/chart?limit=60` | Chronological temperature series and window stats |
-| `POST` | `/api/settings` | Update `alert_threshold`, `sampling_rate`, or `monitoring_active` |
-| `POST` | `/api/logs/clear` | Delete all stored temperature logs |
-| `GET` | `/api/export.csv` | Download all recorded readings as a CSV file |
+```bash
+python -m unittest discover -s tests -v
+```
+
+## Documentation
+
+- [Architecture Overview](docs/ARCHITECTURE.md)
+- [REST API Reference](docs/API.md)
 
 ## Raspberry Pi Deployment
 
-On Raspberry Pi OS, no extra packages are required to read CPU temperature. If you also want GPIO alert hardware support, uncomment `RPi.GPIO` in `requirements.txt` and install it.
+On Raspberry Pi OS, no extra packages are needed to read CPU temperature. If you also use GPIO pins for physical alert hardware, uncomment `RPi.GPIO` in `requirements.txt` and install it.
