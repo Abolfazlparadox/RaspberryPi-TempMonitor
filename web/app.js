@@ -306,7 +306,7 @@
 
   // Canvas chart rendering (crisp DPI scaling, threshold line, hover crosshair)
   function getChartGeometry(width, height) {
-    const pad = { top: 18, right: 20, bottom: 30, left: 48 };
+    const pad = { top: 18, right: 32, bottom: 30, left: 48 };
     const plotW = Math.max(10, width - pad.left - pad.right);
     const plotH = Math.max(10, height - pad.top - pad.bottom);
 
@@ -393,11 +393,13 @@
       ctx.fillText(shortTime(series[i].timestamp), x, pad.top + plotH + 9);
     }
     if ((series.length - 1) % step !== 0 && series.length > 1) {
+      ctx.textAlign = "right";
       ctx.fillText(
         shortTime(series[series.length - 1].timestamp),
-        xFor(series.length - 1),
+        pad.left + plotW,
         pad.top + plotH + 9
       );
+      ctx.textAlign = "center";
     }
 
     // Alert threshold line
