@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pi TempMonitor — Live IoT Dashboard</title>
+  <meta name="description" content="Real-time Raspberry Pi temperature monitoring dashboard with SQLite logging and alert controls." />
+  <link rel="stylesheet" href="/styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("pi_tempmon_theme");
+        if (saved === "light" || saved === "dark") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">Pi TempMonitor</span>
+          <span class="brand-subtitle" id="sourceLabel">Connecting...</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="live-badge" id="liveBadge" aria-live="polite">
+          <span class="live-dot" id="liveDot"></span>
+          <span id="liveText">Connecting</span>
+        </div>
+
+        <button type="button" class="btn btn-secondary" id="toggleMonitorBtn" aria-pressed="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="toggleIcon">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+          <span id="toggleMonitorLabel">Pause</span>
+        </button>
+
+        <a class="btn btn-secondary" href="/api/export.csv" download="temperature_logs.csv">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span class="hide-sm">Export CSV</span>
+        </a>
+
+        <button type="button" class="btn btn-icon" id="themeToggleBtn" aria-label="Toggle light/dark theme" title="Toggle theme">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="themeIconSun" class="theme-icon">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="themeIconMoon" class="theme-icon">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div class="alert-banner hidden" id="errorBanner" role="alert">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <span id="errorBannerText">Unable to reach monitoring server. Retrying...</span>
+    </div>
+
+    <section class="kpi-grid" aria-label="Current telemetry summary">
+      <article class="card kpi-card" id="currentTempCard">
+        <div class="kpi-header">
+          <span class="kpi-label">Current Temperature</span>
+          <span class="status-pill status-neutral" id="currentStatusPill">—</span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value mono" id="currentTempValue">--.-</span>
+          <span class="kpi-unit">°C</span>
+        </div>
+        <div class="kpi-meta" id="currentTempMeta">Waiting for reading...</div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">Window Average</span>
+          <span class="kpi-subtle" id="windowMetaLabel">Last 60</span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value mono" id="avgTempValue">--.-</span>
+          <span class="kpi-unit">°C</span>
+        </div>
+        <div class="kpi-meta mono" id="rangeTempMeta">Min --.-°C · Max --.-°C</div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">Alert Events</span>
+          <span class="kpi-subtle" id="totalCountLabel">0 total</span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value mono" id="alertCountValue">0</span>
+          <span class="kpi-unit kpi-unit-muted" id="alertRateLabel">(0.0%)</span>
+        </div>
+        <div class="kpi-meta" id="alertMeta">Readings above threshold</div>
+      </article>
+
+      <article class="card kpi-card">
+        <div class="kpi-header">
+          <span class="kpi-label">Alert Threshold</span>
+          <span class="kpi-subtle" id="intervalBadge">--s</span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-value mono" id="thresholdValue">--.-</span>
+          <span class="kpi-unit">°C</span>
+        </div>
+        <div class="kpi-meta" id="uptimeMeta">Uptime: —</div>
+      </article>
+    </section>
+
+    <section class="workspace-grid">
+      <article class="card chart-card" aria-label="Temperature history chart">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Temperature Trend</h2>
+            <p class="card-subtitle" id="chartFreshness">Updated —</p>
+          </div>
+          <div class="segmented" role="group" aria-label="Chart sample window">
+            <button type="button" class="seg-btn" data-window="20">20</button>
+            <button type="button" class="seg-btn active" data-window="60">60</button>
+            <button type="button" class="seg-btn" data-window="120">120</button>
+            <button type="button" class="seg-btn" data-window="240">240</button>
+          </div>
+        </div>
+
+        <div class="chart-stage" id="chartStage">
+          <canvas id="tempChart" aria-label="Line chart of recent temperature readings"></canvas>
+          <div class="chart-empty hidden" id="chartEmpty">
+            <p>No readings yet. Start monitoring to plot live temperatures.</p>
+          </div>
+          <div class="chart-tooltip hidden" id="chartTooltip" role="status"></div>
+        </div>
+
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-swatch swatch-line"></span>Temperature (°C)</span>
+          <span class="legend-item"><span class="legend-swatch swatch-alert"></span>Alert reading</span>
+          <span class="legend-item"><span class="legend-swatch swatch-threshold"></span>Alert threshold</span>
+        </div>
+      </article>
+
+      <aside class="card controls-card" aria-label="Monitor settings">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Controls &amp; Settings</h2>
+            <p class="card-subtitle">Saved to SQLite and applied live</p>
+          </div>
+        </div>
+
+        <form id="settingsForm" class="settings-form" novalidate>
+          <div class="field">
+            <div class="field-label-row">
+              <label for="thresholdInput" class="field-label">Alert Threshold (°C)</label>
+              <span class="mono field-value" id="thresholdPreview">35.0°C</span>
+            </div>
+            <input
+              type="range"
+              id="thresholdRange"
+              min="15"
+              max="90"
+              step="0.5"
+              value="35"
+              class="slider"
+            />
+            <input
+              type="number"
+              id="thresholdInput"
+              min="1"
+              max="120"
+              step="0.5"
+              value="35"
+              class="input mono"
+            />
+          </div>
+
+          <div class="field">
+            <label for="intervalSelect" class="field-label">Sampling Interval</label>
+            <select id="intervalSelect" class="input mono">
+              <option value="1">1 second</option>
+              <option value="2" selected>2 seconds</option>
+              <option value="5">5 seconds</option>
+              <option value="10">10 seconds</option>
+              <option value="30">30 seconds</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" id="saveSettingsBtn">
+            Save Settings
+          </button>
+
+          <p class="form-feedback" id="settingsFeedback" aria-live="polite"></p>
+        </form>
+
+        <div class="meta-list">
+          <div class="meta-row">
+            <span class="meta-key">Storage</span>
+            <span class="meta-val mono" id="dbNameMeta">system_logs.db</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-key">Source</span>
+            <span class="meta-val" id="sourceMeta">—</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-key">Status</span>
+            <span class="meta-val" id="monitorStateMeta">—</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="card table-card" aria-label="Recent temperature readings">
+      <div class="card-header table-header">
+        <div>
+          <h2 class="card-title">Recent Logs</h2>
+          <p class="card-subtitle" id="logsSummaryText">Showing 0 readings</p>
+        </div>
+
+        <div class="table-actions">
+          <div class="segmented" role="tablist" aria-label="Filter logs by status">
+            <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-filter="ALL">All</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="NORMAL">Normal</button>
+            <button type="button" class="seg-btn" role="tab" aria-selected="false" data-filter="ALERT">Alert</button>
+          </div>
+
+          <button type="button" class="btn btn-danger-ghost" id="clearLogsBtn">
+            Clear Logs
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Timestamp</th>
+              <th scope="col" class="num">Temperature</th>
+              <th scope="col" class="num">vs Threshold</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody">
+            <tr>
+              <td colspan="5" class="table-empty">Loading readings...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-footer">
+        <span class="page-info mono" id="pageInfo">Page 1 of 1</span>
+        <div class="pager">
+          <button type="button" class="btn btn-secondary btn-sm" id="prevPageBtn" disabled>Previous</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="nextPageBtn" disabled>Next</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal">
+      <h3 class="modal-title" id="confirmTitle">Clear all temperature logs?</h3>
+      <p class="modal-body">This permanently removes every recorded row from the local SQLite database. Your saved settings will be kept.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="cancelClearBtn">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirmClearBtn">Clear All Logs</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
